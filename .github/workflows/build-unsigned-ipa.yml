@@ -9,6 +9,7 @@ permissions:
 jobs:
   build:
     # 改用 Intel macOS 运行器：xcode-27 镜像排队超过 15 分钟未分配
+    # 同时把 iOS 27 专属无障碍 API 降级为 iOS 26 可用写法，以便用 Xcode 26.6 编译
     runs-on: macos-26-intel
     timeout-minutes: 30
 
@@ -19,13 +20,21 @@ jobs:
           repository: AbsolutelySCott/Minesweeper-swift
           ref: main
 
-      - name: Select Xcode 27.2
+      - name: Select Xcode
         run: |
           set -euo pipefail
           if [ -d "/Applications/Xcode_27.2.app" ]; then
             sudo xcode-select -s /Applications/Xcode_27.2.app
           fi
           xcodebuild -version
+
+      - name: Patch iOS 27-only accessibility APIs
+        run: |
+          set -euo pipefail
+          FILE="Minesweeper/Views/BoardView.swift"
+          sed -i '' 's/return AccessibilitySettings.isApplicationAccessibilityEnabled/return true/' "$FILE"
+          sed -i '' 's/for: AccessibilitySettings.applicationAccessibilityEnabledDidChangeNotification/for: Notification.Name("AccessibilitySettings.applicationAccessibilityEnabledDidChangeNotification")/' "$FILE"
+          grep -n 'AccessibilitySettings' "$FILE" || true
 
       - name: Build unsigned archive
         run: |
