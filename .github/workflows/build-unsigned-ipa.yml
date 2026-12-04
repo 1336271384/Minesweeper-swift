@@ -17,7 +17,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
-          repository: AbsolutelySCott/Minesweeper-swift
+          repository: 1336271384/Minesweeper-swift
           ref: main
 
       - name: Select Xcode
@@ -35,6 +35,9 @@ jobs:
           sed -i '' 's/return AccessibilitySettings.isApplicationAccessibilityEnabled/return true/' "$FILE"
           sed -i '' 's/for: AccessibilitySettings.applicationAccessibilityEnabledDidChangeNotification/for: Notification.Name("AccessibilitySettings.applicationAccessibilityEnabledDidChangeNotification")/' "$FILE"
           grep -n 'AccessibilitySettings' "$FILE" || true
+
+      - name: Add forgiveness settings and smile secret
+        run: python3 patch_features.py
 
       - name: Build unsigned archive
         run: |
