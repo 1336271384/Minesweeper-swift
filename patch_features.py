@@ -158,10 +158,11 @@ sub(
         isFlagMode = defaults.object(forKey: Keys.flagMode) as? Bool ?? false
 """,
     """        difficulty = savedDifficulty
-        forgiveness = min(3, max(0, defaults.integer(forKey: Keys.forgiveness)))
+        let savedForgiveness = min(3, max(0, defaults.integer(forKey: Keys.forgiveness)))
+        forgiveness = savedForgiveness
         game = MinesweeperGame(
             configuration: savedDifficulty.configuration,
-            mistakesAllowed: forgiveness
+            mistakesAllowed: savedForgiveness
         )
         stats = Self.loadStats(from: defaults)
         isFlagMode = defaults.object(forKey: Keys.flagMode) as? Bool ?? false
