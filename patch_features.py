@@ -441,9 +441,11 @@ sub(
                 model.startNewGame()
             }
 """,
-    """            HUDView(game: model.game, onSecret: { model.openRandomSafeCell() }) {
-                model.startNewGame()
-            }
+    """            HUDView(
+                game: model.game,
+                onReset: { model.startNewGame() },
+                onSecret: { model.openRandomSafeCell() }
+            )
 """,
 )
 sub(
