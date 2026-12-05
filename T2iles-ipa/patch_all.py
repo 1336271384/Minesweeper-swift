@@ -100,7 +100,7 @@ write_file("T2iles/Assets/Strings.plist", r'''<?xml version="1.0" encoding="UTF-
 		<key>gameOverTitle</key>
 		<string>游戏结束</string>
 		<key>gameOverSubtitle</key>
-		<string>你的分数是 </string>
+		<string>你的累计分数是 </string>
 		<key>resetGameTitle</key>
 		<string>重新开始？</string>
 		<key>resetGameSubtitle</key>
@@ -220,7 +220,7 @@ replace("T2iles/Sources/Models/Board/GameLogic.swift",
 
     /// Merge power-up: repeatedly combine pairs of equal values into the
     /// largest value the current board can produce (binary-carry style).
-    /// Score gained from the merges is added to the total.
+    /// The score is simply the sum of the resulting tiles (no combo multiplier).
     func mergeToMax() {
         guard mergeRemaining > 0 else { return }
         let tiles = tileMatrix.flatten().map { $0.tile }
@@ -231,17 +231,18 @@ replace("T2iles/Sources/Models/Board/GameLogic.swift",
         var counts: [Int: Int] = [:]
         for tile in tiles { counts[tile.value, default: 0] += 1 }
 
-        var gained = 0
         var changed = true
         while changed {
             changed = false
             for value in counts.keys.sorted(by: >) {
+                // Never double a value that would overflow Int: Swift traps on
+                // arithmetic overflow, which would force-quit the app.
+                guard value <= Int.max / 2 else { continue }
                 let count = counts[value] ?? 0
                 guard count >= 2 else { continue }
                 let pairs = count / 2
                 counts[value] = count - pairs * 2
                 counts[value * 2, default: 0] += pairs
-                gained += pairs * (value * 2)
                 changed = true
             }
         }
@@ -266,13 +267,99 @@ replace("T2iles/Sources/Models/Board/GameLogic.swift",
             }
         }
         tileMatrix = newMatrix
-        score += gained
+        recalculateScore()
         mergeMultiplier = 0
         noPossibleMove = false
         objectWillChange.send(self)
     }
 
     private enum TileGenerator {
+''')
+
+# ---------------------------------------------------------------------------
+# 4b. SCORING: cumulative board sum, no combo multiplier.
+#     Also remove two real crash paths that show up on packed 5x5 boards:
+#     arithmetic overflow while merging, and an empty random range when only
+#     one empty cell remains.
+# ---------------------------------------------------------------------------
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''                    self.mergeMultiplier += self.mergeMultiplierStep
+                    self.score += (self.mergeMultiplier * mergedBlock.value)
+                    hasMerged = true
+''',
+'''                    // Score = sum of board tiles; no combo multiplier.
+                    hasMerged = true
+''')
+
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''    private let mergeMultiplierStep: Int = 2
+''', '')
+
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''    private func reset(boardSize: Int) {
+''',
+'''    /// Score is the sum of every number currently on the board.
+    /// Wrapping addition guarantees an extreme board can never trap the app.
+    private func recalculateScore() {
+        score = tileMatrix.flatten().reduce(0) { $0 &+ $1.tile.value }
+    }
+
+    private func reset(boardSize: Int) {
+''')
+
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''        defer {
+            objectWillChange.send(self)
+        }
+''',
+'''        defer {
+            recalculateScore()
+            objectWillChange.send(self)
+        }
+''')
+
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''    private func generateBlockPair(in blankLocations: [IndexPair]) -> Bool {
+        guard generateBlock(in: blankLocations) else {
+            return false
+        }
+        guard let lastLoc = blankLocations.last else {
+            return false
+        }
+        
+        var placeLocIndex = Int.random(in: 0..<blankLocations.count)
+        var blankLocations = blankLocations
+        blankLocations[placeLocIndex] = lastLoc
+        placeLocIndex = Int.random(in: 0..<(blankLocations.count - 1))
+        tileMatrix.add(
+            IdentifiedTile(
+                id: mutableInstanceId,
+                value: 2),
+            to: blankLocations[placeLocIndex]
+        )
+        return true
+    }
+''',
+'''    private func generateBlockPair(in blankLocations: [IndexPair]) -> Bool {
+        // With a single empty cell, place only one tile. The original code
+        // built an empty range (0..<0) here and crashed on packed boards.
+        guard blankLocations.count >= 2 else {
+            return generateBlock(in: blankLocations)
+        }
+        let first = Int.random(in: 0..<blankLocations.count)
+        var second = Int.random(in: 0..<(blankLocations.count - 1))
+        if second >= first { second += 1 }
+
+        tileMatrix.add(
+            IdentifiedTile(id: mutableInstanceId, value: ((0...4).randomElement() ?? 0) == 0 ? 4 : 2),
+            to: blankLocations[first]
+        )
+        tileMatrix.add(
+            IdentifiedTile(id: mutableInstanceId, value: 2),
+            to: blankLocations[second]
+        )
+        return true
+    }
 ''')
 
 # ---------------------------------------------------------------------------
@@ -295,7 +382,6 @@ struct HeaderView: View {
     @Binding var showSideMenu: Bool
     var title: String
     @Binding var score: Int
-    @Binding var scoreMultiplier: Int
     var newGameAction: () -> Void
     var showResetButton: () -> Bool
 
@@ -323,10 +409,6 @@ struct HeaderView: View {
                 .animation(.modalSpring, value: shouldShowReset)
                 .id("Score \(self.score)")
 
-            Text("x\(scoreMultiplier)")
-                .font(Font.system(.body, design: .monospaced).weight(.black))
-                .foregroundColor(Color.primary.opacity(0.7))
-                .alignmentGuide(VerticalAlignment.center, computeValue: { $0[.bottom] })
         }
         .opacity(shouldShowReset ? 1.0 : 0.0)
         .transition(AnyTransition.move(edge: .trailing).combined(with: .opacity))
@@ -446,6 +528,30 @@ struct HeaderView: View {
 ''')
 
 # wire power-up actions in CompositeView
+# Drop the obsolete combo-multiplier UI binding entirely.
+replace("T2iles/Sources/Views/Main/CompositeView.swift",
+'''    @State private var score: Int = 0
+    @State private var scoreMultiplier: Int = 0
+''',
+'''    @State private var score: Int = 0
+''')
+
+replace("T2iles/Sources/Views/Main/CompositeView.swift",
+'''                        .onReceive(logic.$mergeMultiplier) { (publishedScoreMultiplier) in
+                            scoreMultiplier = publishedScoreMultiplier
+                        }
+''',
+'')
+
+replace("T2iles/Sources/Views/Main/CompositeView.swift",
+'''            score: $score,
+            scoreMultiplier: $scoreMultiplier,
+            newGameAction: {
+''',
+'''            score: $score,
+            newGameAction: {
+''')
+
 replace("T2iles/Sources/Views/Main/CompositeView.swift",
 '''            newGameAction: {
                 presentEndGameModal = true
