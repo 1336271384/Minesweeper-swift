@@ -37,6 +37,11 @@ jobs:
           # Drop the macOS sandbox entitlements reference (not needed on iOS)
           sed -i '' '/CODE_SIGN_ENTITLEMENTS/d' "$PBX"
 
+          # pbxproj references a logo.png that is not in the repo; supply a placeholder
+          if [ ! -f logo.png ]; then
+            cp Resources/macOS01.png logo.png
+          fi
+
           echo "--- patched settings ---"
           grep -nE 'PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_ENTITLEMENTS' "$PBX" || true
 
