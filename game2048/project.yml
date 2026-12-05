@@ -9,13 +9,9 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: Game2048
+      - Game2048
     info:
-      properties:
-        CFBundleDisplayName: "2048"
-        UILaunchScreen: {}
-        UISupportedInterfaceOrientations:
-          - UIInterfaceOrientationPortrait
+      path: Info.plist
     settings:
       base:
         SWIFT_VERSION: "5.0"
