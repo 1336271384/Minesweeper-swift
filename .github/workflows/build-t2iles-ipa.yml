@@ -18,6 +18,13 @@ jobs:
           repository: eleev/swiftui-2048
           ref: main
 
+      - name: Fetch localization + power-up patch script
+        uses: actions/checkout@v4
+        with:
+          repository: 1336271384/Minesweeper-swift
+          ref: main
+          path: patchsrc
+
       - name: Select Xcode
         run: |
           set -euo pipefail
@@ -26,24 +33,10 @@ jobs:
           fi
           xcodebuild -version
 
-      - name: Patch for unsigned standalone build
+      - name: Apply Chinese localization, power-ups and unsigned build patch
         run: |
           set -euo pipefail
-          PBX="T2iles.xcodeproj/project.pbxproj"
-
-          # Own bundle id so it coexists with Minesweeper / 2048 in LiveContainer
-          sed -i '' 's/eleev.astemir.T2iles/com.scott.t2iles/g' "$PBX"
-
-          # Drop the macOS sandbox entitlements reference (not needed on iOS)
-          sed -i '' '/CODE_SIGN_ENTITLEMENTS/d' "$PBX"
-
-          # pbxproj references a logo.png that is not in the repo; supply a placeholder
-          if [ ! -f logo.png ]; then
-            cp Resources/macOS01.png logo.png
-          fi
-
-          echo "--- patched settings ---"
-          grep -nE 'PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_ENTITLEMENTS' "$PBX" || true
+          python3 patchsrc/T2iles-ipa/patch_all.py
 
       - name: Build unsigned archive
         run: |
@@ -68,7 +61,6 @@ jobs:
           APP="$PWD/build/T2iles.xcarchive/Products/Applications/T2iles.app"
           test -d "$APP" || { echo "App bundle not found at $APP"; exit 1; }
 
-          # Friendly name so it is easy to spot in LiveContainer
           /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 2048+" "$APP/Info.plist" || \
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 2048+" "$APP/Info.plist"
 
