@@ -11,7 +11,8 @@ targets:
     sources:
       - Game2048
     info:
-      path: Info.plist
+      properties:
+        CFBundleDisplayName: "2048"
     settings:
       base:
         SWIFT_VERSION: "5.0"
