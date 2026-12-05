@@ -1,0 +1,28 @@
+name: Game2048
+options:
+  deploymentTarget:
+    iOS: 16.0
+  bundleIdPrefix: com.scott
+
+targets:
+  Game2048:
+    type: application
+    platform: iOS
+    sources:
+      - path: Game2048
+    info:
+      properties:
+        CFBundleDisplayName: "2048"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGN_IDENTITY: ""
+        PROVISIONING_PROFILE_SPECIFIER: ""
+      configs:
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: com.scott.game2048
+          PRODUCT_NAME: Game2048
