@@ -615,6 +615,109 @@ if not logo.exists():
         print("created minimal placeholder logo.png")
 
 # ---------------------------------------------------------------------------
+# 7. HARDENING: eliminate every remaining force-quit path on packed 5x5 boards
+# ---------------------------------------------------------------------------
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''    private var cancellables = Set<AnyCancellable>()
+''',
+'''    private var cancellables = Set<AnyCancellable>()
+    /// Hard cap for tile values. Prevents Int overflow in every merge path.
+    private let safeTileValueLimit = 1 << 40
+    /// Incremented on every move/reset so stale delayed tile spawns are ignored.
+    private var moveGeneration = 0
+''')
+
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''                    var mergedBlock = item.1
+                    mergedBlock.value *= 2
+                    accPrefix.append((true, mergedBlock))
+                    
+                    // Score = sum of board tiles; no combo multiplier.
+                    hasMerged = true
+                    
+                    return accPrefix
+''',
+'''                    var mergedBlock = item.1
+                    if mergedBlock.value <= safeTileValueLimit / 2 {
+                        mergedBlock.value *= 2
+                        accPrefix.append((true, mergedBlock))
+                        hasMerged = true
+                    } else {
+                        // At the cap: keep both tiles instead of overflowing Int.
+                        accPrefix.append((false, mergedBlock))
+                        accPrefix.append((false, item.1))
+                    }
+                    
+                    // Score = sum of board tiles; no combo multiplier.
+                    return accPrefix
+''')
+
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''                guard value <= Int.max / 2 else { continue }
+''',
+'''                guard value <= safeTileValueLimit / 2 else { continue }
+''')
+
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025 * TimeInterval(self.boardSize)) {
+                self.generateBlocks(generator: .single)
+                self.hasMoveMergedTiles = hasMergedBlocks
+            }
+''',
+'''            moveGeneration += 1
+            let generation = moveGeneration
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025 * TimeInterval(self.boardSize)) { [weak self] in
+                guard let self = self, self.moveGeneration == generation else { return }
+                self.generateBlocks(generator: .single)
+                self.hasMoveMergedTiles = hasMergedBlocks
+            }
+''')
+
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''    private func reset(boardSize: Int) {
+        self.boardSize = boardSize
+''',
+'''    private func reset(boardSize: Int) {
+        moveGeneration += 1
+        self.boardSize = boardSize
+''')
+
+replace("T2iles/Sources/Models/Board/GameLogic.swift",
+'''        if moved && !(areEqual!) {
+''',
+'''        if moved && !(areEqual ?? false) {
+''')
+
+# isMovePossible compared IdentifiedTile by identity (id), so a full board with
+# two equal-valued neighbours was wrongly declared a dead end. Compare values.
+for _old, _new in [
+    ('if xindex + 1 < size, e == matrix[xindex + 1][yindex] {',
+     'if xindex + 1 < size, e?.value == matrix[xindex + 1][yindex]?.value {'),
+    ('if xindex - 1 > -1, e == matrix[xindex - 1][yindex] {',
+     'if xindex - 1 > -1, e?.value == matrix[xindex - 1][yindex]?.value {'),
+    ('if yindex + 1 < size, e == matrix[xindex][yindex + 1] {',
+     'if yindex + 1 < size, e?.value == matrix[xindex][yindex + 1]?.value {'),
+    ('if yindex - 1 > -1, e == matrix[xindex][yindex - 1] {',
+     'if yindex - 1 > -1, e?.value == matrix[xindex][yindex - 1]?.value {'),
+]:
+    replace("T2iles/Sources/Models/Tiles/TileMatrix.swift", _old, _new)
+
+# Full board with no equal-valued neighbours must be a real game over; the
+# original counted nil==nil neighbours as a possible move.
+replace("T2iles/Sources/Models/Tiles/TileMatrix.swift",
+'''        return emptyTiles == 0 ? false : true
+''',
+'''        return emptyTiles > 0
+''')
+
+# Extreme zIndex values can make SwiftUI/CoreAnimation choke with many tiles.
+replace("T2iles/Sources/Views/Game/TileView.swift",
+        ".zIndex(Double.greatestFiniteMagnitude)", ".zIndex(1)")
+replace("T2iles/Sources/Views/Main/ModalView.swift",
+        ".zIndex(Double.greatestFiniteMagnitude)", ".zIndex(1)",
+        required=False)
+
+# ---------------------------------------------------------------------------
 # DONE
 # ---------------------------------------------------------------------------
 if failures:
