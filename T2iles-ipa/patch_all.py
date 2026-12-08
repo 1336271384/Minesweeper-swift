@@ -690,24 +690,25 @@ replace("T2iles/Sources/Models/Board/GameLogic.swift",
 
 # isMovePossible compared IdentifiedTile by identity (id), so a full board with
 # two equal-valued neighbours was wrongly declared a dead end. Compare values.
-for _old, _new in [
-    ('if xindex + 1 < size, e == matrix[xindex + 1][yindex] {',
-     'if xindex + 1 < size, e?.value == matrix[xindex + 1][yindex]?.value {'),
-    ('if xindex - 1 > -1, e == matrix[xindex - 1][yindex] {',
-     'if xindex - 1 > -1, e?.value == matrix[xindex - 1][yindex]?.value {'),
-    ('if yindex + 1 < size, e == matrix[xindex][yindex + 1] {',
-     'if yindex + 1 < size, e?.value == matrix[xindex][yindex + 1]?.value {'),
-    ('if yindex - 1 > -1, e == matrix[xindex][yindex - 1] {',
-     'if yindex - 1 > -1, e?.value == matrix[xindex][yindex - 1]?.value {'),
-]:
-    replace("T2iles/Sources/Models/Tiles/TileMatrix.swift", _old, _new)
-
-# Full board with no equal-valued neighbours must be a real game over; the
-# original counted nil==nil neighbours as a possible move.
-replace("T2iles/Sources/Models/Tiles/TileMatrix.swift",
-'''        return emptyTiles == 0 ? false : true
+# IdentifiedTile's synthesised Equatable compares BOTH id and value, so two
+# tiles showing the same number were never "equal" — isMovePossible() then
+# declared a dead end while merges were still available, and the board froze.
+# Make equality value-based; T.Value is Int here, so no generic constraint is
+# needed in TileMatrix.swift (which would break compilation).
+replace("T2iles/Sources/Models/Tiles/Tile.swift",
+'''struct IdentifiedTile: Tile {
+    var id: Int
+    var value: Int
+}
 ''',
-'''        return emptyTiles > 0
+'''struct IdentifiedTile: Tile {
+    var id: Int
+    var value: Int
+
+    static func == (lhs: IdentifiedTile, rhs: IdentifiedTile) -> Bool {
+        return lhs.value == rhs.value
+    }
+}
 ''')
 
 # Extreme zIndex values can make SwiftUI/CoreAnimation choke with many tiles.
